@@ -11,7 +11,12 @@
 
 import pytest
 
-from omero.cli import CLI, NonZeroReturnCode
+from omero.cli import (
+    CLI,
+    ExperimenterArg,
+    ExperimenterGroupArg,
+    NonZeroReturnCode,
+)
 from omero.plugins.basics import LoadControl
 
 
@@ -63,3 +68,43 @@ class TestCli(object):
 
         self.cli.invoke("load -k %s" % tmpfile, strict=True)
         self.cli.invoke("load --keep-going %s" % tmpfile, strict=True)
+
+    @pytest.mark.parametrize(
+        "arg,expected",
+        [
+            ("101", 101),
+            ("User:101", 101),
+            ("Experimenter:101", 101),
+            ("Group:101", None),
+            ("ExperimenterGroup:101", None),
+            ("Image:1", None),
+            ("foo:42", None),
+            ("user:101", None),
+            ("User:abc", None),
+            ("jane", None),
+        ],
+    )
+    def testExperimenterArg(self, arg, expected):
+        parsed = ExperimenterArg(arg)
+        assert parsed.orig == arg
+        assert parsed.usr == expected
+
+    @pytest.mark.parametrize(
+        "arg,expected",
+        [
+            ("101", 101),
+            ("Group:101", 101),
+            ("ExperimenterGroup:101", 101),
+            ("User:101", None),
+            ("Experimenter:101", None),
+            ("Image:1", None),
+            ("foo:42", None),
+            ("group:101", None),
+            ("Group:abc", None),
+            ("My Lab", None),
+        ],
+    )
+    def testExperimenterGroupArg(self, arg, expected):
+        parsed = ExperimenterGroupArg(arg)
+        assert parsed.orig == arg
+        assert parsed.grp == expected
