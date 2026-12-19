@@ -1789,7 +1789,7 @@ class ExperimenterArg(object):
         except ValueError:
             if ":" in arg:
                 parts = arg.split(":", 1)
-                if parts[0] == "User" or "Experimenter":
+                if parts[0] in ("User", "Experimenter"):
                     try:
                         self.usr = int(parts[1])
                     except ValueError:
@@ -1816,7 +1816,7 @@ class ExperimenterGroupArg(object):
         except ValueError:
             if ":" in arg:
                 parts = arg.split(":", 1)
-                if parts[0] == "Group" or "ExperimenterGroup":
+                if parts[0] in ("Group", "ExperimenterGroup"):
                     try:
                         self.grp = int(parts[1])
                     except ValueError:
