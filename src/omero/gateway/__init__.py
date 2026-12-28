@@ -4094,14 +4094,9 @@ class _BlitzGateway (object):
         if mimetype:
             originalFile.mimetype = rstring(mimetype)
         originalFile.setSize(rlong(fileSize))
-        # set sha1
-        from hashlib import sha1
         fo.seek(0)
-        h = sha1()
-        h.update(fo.read())
-        shaHast = h.hexdigest()
-        originalFile.setHash(rstring(shaHast))
-
+        # RawFileStore.save() computes the checksum of the uploaded bytes
+        # using the configured hasher, including for empty files.
         chk = omero.model.ChecksumAlgorithmI()
         chk.setValue(rstring(omero.model.enums.ChecksumAlgorithmSHA1160))
         originalFile.setHasher(chk)
@@ -4110,21 +4105,17 @@ class _BlitzGateway (object):
             originalFile, self.SERVICE_OPTS)
 
         # upload file
-        fo.seek(0)
         rawFileStore = self.createRawFileStore()
         try:
             rawFileStore.setFileId(
                 originalFile.getId().getValue(), self.SERVICE_OPTS)
-            buf = 10000
-            for pos in range(0, int(fileSize), buf):
-                block = None
-                if fileSize-pos < buf:
-                    blockSize = fileSize-pos
-                else:
-                    blockSize = buf
-                fo.seek(pos)
-                block = fo.read(blockSize)
-                rawFileStore.write(block, pos, blockSize, self.SERVICE_OPTS)
+            pos = 0
+            while pos < fileSize:
+                block = fo.read(min(10000, fileSize - pos))
+                if not block:
+                    raise EOFError("File ended before the declared size")
+                rawFileStore.write(block, pos, len(block), self.SERVICE_OPTS)
+                pos += len(block)
             originalFile = rawFileStore.save(self.SERVICE_OPTS)
         finally:
             rawFileStore.close()

@@ -24,6 +24,8 @@
 Test of various things under omero.gateway
 """
 
+from io import BytesIO
+
 import Ice
 import pytest
 import sys
@@ -293,6 +295,58 @@ class TestFileObject(object):
 
         text = "".join(wrapper.getFileInChunks())
         assert text == file_text
+
+
+class TestOriginalFileUpload:
+
+    @pytest.fixture
+    def upload(self, mocker):
+        conn = MockConnection(None)
+        update = mocker.patch.object(conn, "getUpdateService").return_value
+        store = mocker.patch.object(conn, "createRawFileStore").return_value
+        update.saveAndReturnObject.return_value = OriginalFileI(42, False)
+        store.save.return_value = OriginalFileI()
+        store.save.return_value.hash = rstring("server checksum")
+        return conn, update, store
+
+    @pytest.mark.parametrize("size", [0, 20001])
+    def test_single_pass(self, upload, size):
+        conn, update, store = upload
+        data = bytes(i % 251 for i in range(size))
+
+        class Source(BytesIO):
+            total = 0
+
+            def read(self, n=-1):
+                assert 0 < n <= 10000
+                block = super().read(min(n, 4096))
+                self.total += len(block)
+                return block
+
+        source = Source(data)
+        source.seek(0, 2)
+        result = conn.createOriginalFileFromFileObj(
+            source, "/", "test.bin", size)
+        original = update.saveAndReturnObject.call_args.args[0]
+        assert original.getHasher().getValue().val == "SHA1-160"
+        assert result.getHash() == "server checksum"
+        offset = 0
+        for call in store.write.call_args_list:
+            block, pos, length, opts = call.args
+            assert pos == offset
+            assert length == len(block)
+            assert data[pos:pos + length] == block
+            offset += length
+        assert source.total == offset == size
+        store.close.assert_called_once_with()
+
+    def test_short_source(self, upload):
+        conn, _, store = upload
+        with pytest.raises(EOFError):
+            conn.createOriginalFileFromFileObj(
+                BytesIO(b"short"), "/", "test.bin", 10)
+        store.save.assert_not_called()
+        store.close.assert_called_once_with()
 
 
 class TestBlitzGatewayUnicode(object):
